@@ -1,28 +1,39 @@
-from django.http import HttpResponse
+from django.http import JsonResponse
 from django.db import connection
+from .models import User
 import hashlib
-
-users = {"admin": hashlib.md5("admin123".encode()).hexdigest()}
+import json
 
 def home(request):
-    return HttpResponse("Hello Django")
+    return JsonResponse({"message": "Hello v2"})
 
 def get_user(request):
-    user_id = request.GET.get("id")
-    query = "SELECT * FROM users WHERE id = " + user_id
+    user_id = request.GET.get("id", "")
+    query = f"SELECT * FROM app_user WHERE id = {user_id}"
     with connection.cursor() as cursor:
         cursor.execute(query)
         row = cursor.fetchall()
-    return HttpResponse(str(row))
+    return JsonResponse({"data": row})
 
 def calc(request):
-    expr = request.GET.get("expr")
-    return HttpResponse(str(eval(expr)))
+    expr = request.GET.get("expr", "")
+    allowed = {"__builtins__": {}}
+    return JsonResponse({"result": eval(expr, allowed)})
 
 def login(request):
-    username = request.GET.get("username")
-    password = request.GET.get("password")
-    if username in users:
-        if users[username] == hashlib.md5(password.encode()).hexdigest():
-            return HttpResponse("ok")
-    return HttpResponse("fail")
+    try:
+        body = json.loads(request.body)
+    except:
+        body = {}
+    username = body.get("username")
+    password = body.get("password")
+
+    try:
+        user = User.objects.get(username=username)
+        hashed = hashlib.sha256(password.encode()).hexdigest()
+        if user.password == hashed:
+            return JsonResponse({"status": "ok"})
+    except:
+        pass
+
+    return JsonResponse({"status": "fail"})
